@@ -1,0 +1,520 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>
+<title>เครื่องวัดความถี่เสียง</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
+<style>
+/* Layout: instrument panel. Source buttons on top, a four-cell readout strip, the spectrum as the hero, a spectrogram strip, then settings. */
+:root {
+  --bg: #eceff3;
+  --panel: #fbfcfd;
+  --ink: #16212c;
+  --muted: #5a6978;
+  --line: #d0d8e0;
+  --grid: #dfe5eb;
+  --accent: #0b6e92;
+  --accent-ink: #ffffff;
+  --peak: #c8480f;
+  --font-ui: "IBM Plex Sans Thai", "Noto Sans Thai", system-ui, sans-serif;
+  --font-num: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1520;
+    --panel: #142030;
+    --ink: #dde7ef;
+    --muted: #93a4b5;
+    --line: #26374a;
+    --grid: #1f2e3f;
+    --accent: #52c4ea;
+    --accent-ink: #06202c;
+    --peak: #ff8f55;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1520;
+  --panel: #142030;
+  --ink: #dde7ef;
+  --muted: #93a4b5;
+  --line: #26374a;
+  --grid: #1f2e3f;
+  --accent: #52c4ea;
+  --accent-ink: #06202c;
+  --peak: #ff8f55;
+  color-scheme: dark;
+}
+[hidden] { display: none !important; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.5;
+  padding-block: 24px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+h1 { margin: 0; font-size: clamp(1.4rem, 4vw, 1.9rem); font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+.lede { margin: 6px 0 0; color: var(--muted); max-width: 62ch; }
+.sources { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.btn {
+  font: inherit; font-weight: 500; color: var(--ink); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 6px; padding: 8px 16px; min-height: 40px; cursor: pointer;
+}
+.btn:hover { border-color: var(--accent); }
+.btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn.stop { margin-left: auto; }
+.status { margin: 0; min-height: 1.5em; color: var(--muted); font-size: 0.9rem; }
+.status.error { color: var(--peak); }
+.readout { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.cell { padding: 12px 16px; min-width: 0; border-left: 1px solid var(--line); }
+.cell:first-child { border-left: 0; }
+.cell .k { font-size: 0.78rem; color: var(--muted); letter-spacing: 0.04em; }
+.cell .v { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: clamp(1.4rem, 4.6vw, 2.2rem); font-weight: 500; line-height: 1.25; white-space: nowrap; }
+.cell .u { font-family: var(--font-ui); font-size: 0.8rem; color: var(--muted); font-weight: 400; margin-left: 4px; }
+.cell.main .v { color: var(--peak); }
+.plot { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 10px 8px; display: flex; flex-direction: column; gap: 6px; }
+.plot canvas { display: block; width: 100%; }
+#spec { height: 320px; touch-action: pan-y; cursor: crosshair; }
+#gram { height: 120px; border-radius: 3px; }
+.cap { margin: 0; font-size: 0.8rem; color: var(--muted); padding-inline: 4px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; }
+.controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; align-items: end; }
+.field { display: grid; gap: 6px; font-size: 0.85rem; color: var(--muted); min-width: 0; }
+.field output { font-family: var(--font-num); color: var(--ink); }
+select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; width: 100%; min-height: 40px; }
+input[type="range"] { width: 100%; accent-color: var(--accent); }
+.tone { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+@media (max-width: 560px) {
+  .readout { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cell:nth-child(3) { border-left: 0; }
+  .cell:nth-child(n+3) { border-top: 1px solid var(--line); }
+  #spec { height: 240px; }
+  .btn.stop { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>เครื่องวัดความถี่เสียง</h1>
+    <p class="lede">วัดความถี่หลักของเสียงแล้วแสดงเป็นกราฟสเปกตรัมแบบเรียลไทม์ พร้อมชื่อโน้ตและค่าเพี้ยนเป็นเซนต์</p>
+  </header>
+
+  <section class="sources" aria-label="แหล่งเสียง">
+    <button class="btn" id="b-mic" type="button" aria-pressed="false">ไมโครโฟน</button>
+    <button class="btn" id="b-file" type="button" aria-pressed="false">ไฟล์เสียง</button>
+    <button class="btn" id="b-tone" type="button" aria-pressed="false">เสียงทดสอบ</button>
+    <button class="btn stop" id="b-stop" type="button" hidden>หยุด</button>
+    <input id="file" type="file" accept="audio/*" hidden>
+  </section>
+  <p class="status" id="status" role="status" aria-live="polite">กำลังแสดงตัวอย่างเสียงโน้ต A4 (440 Hz) เลือกแหล่งเสียงด้านบนเพื่อเริ่มวัดจริง</p>
+
+  <section class="readout" aria-label="ค่าที่วัดได้">
+    <div class="cell main"><div class="k">ความถี่หลัก</div><div class="v"><span id="r-hz">440.0</span><span class="u">Hz</span></div></div>
+    <div class="cell"><div class="k">โน้ตที่ใกล้ที่สุด</div><div class="v" id="r-note">A4</div></div>
+    <div class="cell"><div class="k">เพี้ยนจากโน้ต</div><div class="v"><span id="r-cents">+0</span><span class="u">เซนต์</span></div></div>
+    <div class="cell"><div class="k">ระดับเสียง</div><div class="v"><span id="r-db">-30</span><span class="u">dBFS</span></div></div>
+  </section>
+
+  <section class="plot" aria-label="กราฟความถี่">
+    <canvas id="spec" role="img" aria-label="กราฟสเปกตรัม แกนนอนคือความถี่ แกนตั้งคือระดับเสียงเป็นเดซิเบล"></canvas>
+    <p class="cap">ลากเมาส์หรือแตะบนกราฟเพื่ออ่านค่าความถี่ ณ จุดนั้น</p>
+  </section>
+
+  <section class="plot" aria-label="สเปกโทรแกรม">
+    <canvas id="gram" role="img" aria-label="สเปกโทรแกรม แกนนอนคือเวลา แกนตั้งคือความถี่"></canvas>
+    <p class="cap">สเปกโทรแกรม แกนนอนคือเวลา (ใหม่สุดอยู่ขวา) แกนตั้งคือความถี่ ต่ำอยู่ล่าง สูงอยู่บน</p>
+  </section>
+
+  <section class="panel" aria-label="ตั้งค่า">
+    <div class="controls">
+      <label class="field" for="s-range">ช่วงความถี่ที่แสดง
+        <select id="s-range">
+          <option value="20000">20 Hz – 20 kHz</option>
+          <option value="5000">20 Hz – 5 kHz</option>
+          <option value="2000">20 Hz – 2 kHz</option>
+          <option value="1000">20 Hz – 1 kHz</option>
+        </select>
+      </label>
+      <label class="field" for="s-fft">ความละเอียด (FFT)
+        <select id="s-fft">
+          <option value="4096">4096 (ตอบสนองไว)</option>
+          <option value="8192">8192</option>
+          <option value="16384" selected>16384 (แนะนำ)</option>
+          <option value="32768">32768 (แม่นที่สุด)</option>
+        </select>
+      </label>
+      <label class="field" for="s-smooth">ความนิ่งของกราฟ <output id="o-smooth">0.60</output>
+        <input id="s-smooth" type="range" min="0" max="0.95" step="0.05" value="0.6">
+      </label>
+      <div class="field"><span>&nbsp;</span><button class="btn" id="b-freeze" type="button" aria-pressed="false">หยุดภาพนิ่ง</button></div>
+    </div>
+    <div class="tone" id="tone" hidden>
+      <div class="controls">
+        <label class="field" for="t-freq">ความถี่เสียงทดสอบ <output id="o-tone">440.0 Hz</output>
+          <input id="t-freq" type="range" min="0" max="1000" step="1" value="496">
+        </label>
+        <label class="field" for="t-wave">รูปคลื่น
+          <select id="t-wave">
+            <option value="sine">ไซน์ (เสียงบริสุทธิ์)</option>
+            <option value="triangle">สามเหลี่ยม</option>
+            <option value="sawtooth">ฟันเลื่อย (ฮาร์มอนิกเยอะ)</option>
+            <option value="square">สี่เหลี่ยม</option>
+          </select>
+        </label>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const specC = $('#spec'), gramC = $('#gram');
+  const sctx = specC.getContext('2d'), gctx = gramC.getContext('2d');
+  const statusEl = $('#status');
+  const NOTES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+  const state = { fmin: 20, fmax: 20000, smooth: 0.6, fft: 16384, mouseX: null };
+  let AC = null, analyser = null, srcNode = null, stream = null, osc = null, gain = null;
+  let freqData = null, timeData = null, mode = 'idle', frozen = false, dpr = 1;
+  let colors = {}, tick = 0, lastGood = null;
+
+  // ---------- colours from CSS tokens ----------
+  const probe = document.createElement('canvas');
+  probe.width = probe.height = 1;
+  const pctx = probe.getContext('2d', { willReadFrequently: true });
+  function rgb(c) {
+    pctx.clearRect(0, 0, 1, 1);
+    pctx.fillStyle = c;
+    pctx.fillRect(0, 0, 1, 1);
+    const d = pctx.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2]];
+  }
+  function readColors() {
+    const cs = getComputedStyle(document.documentElement);
+    const g = (n) => cs.getPropertyValue(n).trim();
+    colors = { bg: g('--panel'), ink: g('--ink'), muted: g('--muted'), grid: g('--grid'), accent: g('--accent'), peak: g('--peak'), font: g('--font-num') };
+    colors.bgRGB = rgb(colors.bg); colors.accRGB = rgb(colors.accent); colors.peakRGB = rgb(colors.peak);
+  }
+
+  // ---------- helpers ----------
+  function noteOf(f) {
+    const m = 69 + 12 * Math.log2(f / 440);
+    const r = Math.round(m);
+    return { name: NOTES[((r % 12) + 12) % 12] + (Math.floor(r / 12) - 1), cents: Math.round((m - r) * 100) };
+  }
+  const fmtF = (f) => (f >= 1000 ? (f / 1000) + 'k' : String(f));
+  function setStatus(t, err) { statusEl.textContent = t; statusEl.classList.toggle('error', !!err); }
+  function levelAt(data, sRate, f0, f1) {
+    const N = data.length, binHz = sRate / 2 / N;
+    const b0 = f0 / binHz, b1 = f1 / binHz;
+    if (b1 - b0 < 1) {
+      const b = (b0 + b1) / 2, i = Math.floor(b), t = b - i;
+      const a = data[Math.min(i, N - 1)], c = data[Math.min(i + 1, N - 1)];
+      return a + (c - a) * t;
+    }
+    let m = -200;
+    const e = Math.min(N - 1, Math.floor(b1));
+    for (let i = Math.max(0, Math.floor(b0)); i <= e; i++) if (data[i] > m) m = data[i];
+    return m;
+  }
+  function findPeak(data, sRate) {
+    const N = data.length, binHz = sRate / 2 / N;
+    const lo = Math.max(1, Math.floor(30 / binHz));
+    const hi = Math.min(N - 2, Math.ceil(Math.min(12000, sRate * 0.45) / binHz));
+    let mi = -1, mv = -Infinity;
+    for (let i = lo; i <= hi; i++) if (data[i] > mv) { mv = data[i]; mi = i; }
+    if (mi < 0 || mv < -85) return null;
+    const a = data[mi - 1], b = data[mi], c = data[mi + 1], den = a - 2 * b + c;
+    let off = den !== 0 ? 0.5 * (a - c) / den : 0;
+    if (Math.abs(off) > 1) off = 0;
+    return { f: (mi + off) * binHz, db: b - 0.25 * (a - c) * off };
+  }
+
+  // ---------- example spectrum shown before any audio starts ----------
+  const DEMO_SR = 48000, DEMO_N = 8192, demo = new Float32Array(DEMO_N);
+  (function () {
+    const binHz = DEMO_SR / 2 / DEMO_N, amps = [-28, -38, -46, -54, -58, -66, -70, -76];
+    for (let i = 0; i < DEMO_N; i++) {
+      const f = i * binHz;
+      const s = Math.sin(i * 12.9898) * 43758.5453;
+      let v = -94 + 5 * (s - Math.floor(s));
+      for (let h = 1; h <= 8; h++) {
+        const d = (f - 440 * h) / 7;
+        v = Math.max(v, amps[h - 1] - 12 * d * d);
+      }
+      demo[i] = v;
+    }
+  })();
+
+  // ---------- sizing ----------
+  function fit(c) {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(c.clientWidth * dpr)), h = Math.max(1, Math.round(c.clientHeight * dpr));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; return true; }
+    return false;
+  }
+
+  // ---------- spectrum ----------
+  function drawSpectrum(data, sRate, peak, isDemo) {
+    const W = specC.width, H = specC.height, ctx = sctx;
+    const pl = 46 * dpr, pr = 14 * dpr, pt = 14 * dpr, pb = 26 * dpr, pw = W - pl - pr, ph = H - pt - pb;
+    const lf0 = Math.log(state.fmin), lf1 = Math.log(state.fmax), dbMin = -100, dbMax = -10;
+    const xOf = (f) => pl + (Math.log(f) - lf0) / (lf1 - lf0) * pw;
+    const yOf = (d) => pt + (1 - (Math.min(dbMax, Math.max(dbMin, d)) - dbMin) / (dbMax - dbMin)) * ph;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = colors.bg; ctx.fillRect(0, 0, W, H);
+    ctx.font = (11 * dpr) + 'px ' + colors.font;
+    ctx.lineWidth = dpr;
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'right';
+    for (let d = dbMin; d <= dbMax; d += 10) {
+      const y = Math.round(yOf(d)) + 0.5;
+      ctx.strokeStyle = colors.grid; ctx.beginPath(); ctx.moveTo(pl, y); ctx.lineTo(pl + pw, y); ctx.stroke();
+      if (d % 20 === 0) { ctx.fillStyle = colors.muted; ctx.fillText(String(d), pl - 8 * dpr, y); }
+    }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000].forEach((f) => {
+      if (f < state.fmin || f > state.fmax) return;
+      const x = Math.round(xOf(f)) + 0.5;
+      ctx.strokeStyle = colors.grid; ctx.beginPath(); ctx.moveTo(x, pt); ctx.lineTo(x, pt + ph); ctx.stroke();
+      ctx.fillStyle = colors.muted; ctx.fillText(fmtF(f), x, pt + ph + 7 * dpr);
+    });
+    ctx.save();
+    ctx.beginPath(); ctx.rect(pl, pt, pw, ph); ctx.clip();
+    ctx.beginPath();
+    for (let x = 0; x <= pw; x++) {
+      const fa = Math.exp(lf0 + (x - 0.5) / pw * (lf1 - lf0)), fb = Math.exp(lf0 + (x + 0.5) / pw * (lf1 - lf0));
+      const y = yOf(levelAt(data, sRate, Math.max(fa, 1), fb));
+      if (x === 0) ctx.moveTo(pl + x, y); else ctx.lineTo(pl + x, y);
+    }
+    ctx.globalAlpha = isDemo ? 0.6 : 1;
+    ctx.strokeStyle = colors.accent; ctx.lineWidth = 1.6 * dpr; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.lineTo(pl + pw, pt + ph); ctx.lineTo(pl, pt + ph); ctx.closePath();
+    ctx.globalAlpha = isDemo ? 0.08 : 0.16; ctx.fillStyle = colors.accent; ctx.fill();
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    if (peak && peak.f >= state.fmin && peak.f <= state.fmax) {
+      const x = xOf(peak.f), y = yOf(peak.db);
+      ctx.save();
+      ctx.setLineDash([4 * dpr, 4 * dpr]); ctx.strokeStyle = colors.peak; ctx.lineWidth = dpr;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, pt + ph); ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = colors.peak; ctx.beginPath(); ctx.arc(x, y, 4 * dpr, 0, Math.PI * 2); ctx.fill();
+      ctx.font = '500 ' + (12 * dpr) + 'px ' + colors.font;
+      ctx.textBaseline = 'bottom'; ctx.textAlign = x > pl + pw * 0.75 ? 'right' : 'left';
+      ctx.fillText(peak.f.toFixed(1) + ' Hz', x + (ctx.textAlign === 'left' ? 8 : -8) * dpr, Math.max(pt + 14 * dpr, y - 6 * dpr));
+    }
+    if (state.mouseX != null && state.mouseX >= pl && state.mouseX <= pl + pw) {
+      const mx = state.mouseX, f = Math.exp(lf0 + (mx - pl) / pw * (lf1 - lf0));
+      const db = levelAt(data, sRate, f * 0.998, f * 1.002), n = noteOf(f);
+      ctx.strokeStyle = colors.ink; ctx.globalAlpha = 0.45; ctx.lineWidth = dpr;
+      ctx.beginPath(); ctx.moveTo(mx, pt); ctx.lineTo(mx, pt + ph); ctx.stroke(); ctx.globalAlpha = 1;
+      const label = (f < 1000 ? f.toFixed(1) : (f / 1000).toFixed(2) + 'k') + ' Hz · ' + n.name + ' · ' + db.toFixed(0) + ' dB';
+      ctx.font = (12 * dpr) + 'px ' + colors.font;
+      const tw = ctx.measureText(label).width + 12 * dpr;
+      const lx = Math.min(Math.max(mx - tw / 2, pl), pl + pw - tw);
+      ctx.fillStyle = colors.bg; ctx.globalAlpha = 0.92; ctx.fillRect(lx, pt + 4 * dpr, tw, 22 * dpr); ctx.globalAlpha = 1;
+      ctx.strokeStyle = colors.grid; ctx.strokeRect(lx, pt + 4 * dpr, tw, 22 * dpr);
+      ctx.fillStyle = colors.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(label, lx + tw / 2, pt + 15 * dpr);
+    }
+    if (isDemo) {
+      ctx.font = '500 ' + (12 * dpr) + 'px ' + colors.font;
+      const t = 'ตัวอย่าง', tw = ctx.measureText(t).width + 16 * dpr;
+      ctx.fillStyle = colors.muted; ctx.globalAlpha = 0.18; ctx.fillRect(pl + pw - tw - 6 * dpr, pt + 6 * dpr, tw, 22 * dpr); ctx.globalAlpha = 1;
+      ctx.fillStyle = colors.muted; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(t, pl + pw - tw / 2 - 6 * dpr, pt + 17 * dpr);
+    }
+  }
+
+  // ---------- spectrogram ----------
+  function colorAt(t) {
+    const b = colors.bgRGB, a = colors.accRGB, p = colors.peakRGB;
+    let x, y, u;
+    if (t < 0.55) { x = b; y = a; u = t / 0.55; } else { x = a; y = p; u = (t - 0.55) / 0.45; }
+    return [x[0] + (y[0] - x[0]) * u, x[1] + (y[1] - x[1]) * u, x[2] + (y[2] - x[2]) * u];
+  }
+  function pushGram(data, sRate) {
+    const W = gramC.width, H = gramC.height, s = Math.max(1, Math.round(dpr));
+    const lf0 = Math.log(state.fmin), lf1 = Math.log(state.fmax), range = lf1 - lf0;
+    gctx.drawImage(gramC, -s, 0);
+    const img = gctx.createImageData(s, H);
+    for (let y = 0; y < H; y++) {
+      const fa = Math.exp(lf1 - ((y + 1) / H) * range), fb = Math.exp(lf1 - (y / H) * range);
+      const db = levelAt(data, sRate, fa, fb);
+      const t = Math.min(1, Math.max(0, (db + 100) / 65)), c = colorAt(t);
+      for (let k = 0; k < s; k++) {
+        const o = (y * s + k) * 4;
+        img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
+      }
+    }
+    gctx.putImageData(img, W - s, 0);
+  }
+  function resetGram() {
+    gctx.fillStyle = colors.bg; gctx.fillRect(0, 0, gramC.width, gramC.height);
+    if (mode === 'idle') {
+      const s = Math.max(1, Math.round(dpr));
+      for (let x = 0; x < gramC.width; x += s) pushGram(demo, DEMO_SR);
+    }
+  }
+
+  // ---------- readouts ----------
+  const rHz = $('#r-hz'), rNote = $('#r-note'), rCents = $('#r-cents'), rDb = $('#r-db');
+  function setReadout(hz, note, cents, db, dim) {
+    rHz.textContent = hz; rNote.textContent = note; rCents.textContent = cents; rDb.textContent = db;
+    [rHz, rNote, rCents, rDb].forEach((e) => { e.parentElement.style.opacity = dim ? 0.5 : 1; });
+  }
+  function updateReadout(peak, rmsDb, now) {
+    if (peak && rmsDb > -75) {
+      const n = noteOf(peak.f);
+      lastGood = { t: now, hz: peak.f.toFixed(1), note: n.name, cents: (n.cents >= 0 ? '+' : '') + n.cents };
+    }
+    const db = isFinite(rmsDb) ? Math.round(rmsDb) : '—';
+    if (lastGood && now - lastGood.t < 600) setReadout(lastGood.hz, lastGood.note, lastGood.cents, db, false);
+    else setReadout('—', '—', '—', db, true);
+  }
+
+  // ---------- audio ----------
+  async function ensureAC() {
+    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === 'suspended') await AC.resume();
+  }
+  function makeAnalyser() {
+    analyser = AC.createAnalyser();
+    analyser.fftSize = state.fft;
+    analyser.smoothingTimeConstant = state.smooth;
+    freqData = new Float32Array(analyser.frequencyBinCount);
+    timeData = new Float32Array(analyser.fftSize);
+  }
+  function teardown() {
+    try { if (osc) osc.stop(); } catch (e) { }
+    try { if (srcNode && srcNode.stop) srcNode.stop(); } catch (e) { }
+    [srcNode, osc, gain, analyser].forEach((n) => { try { if (n) n.disconnect(); } catch (e) { } });
+    if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
+    osc = gain = srcNode = analyser = null;
+    lastGood = null;
+  }
+  function setMode(m, detail) {
+    mode = m;
+    ['mic', 'file', 'tone'].forEach((k) => $('#b-' + k).setAttribute('aria-pressed', String(k === m)));
+    $('#b-stop').hidden = m === 'idle';
+    $('#tone').hidden = m !== 'tone';
+    if (m === 'idle') {
+      setStatus('หยุดแล้ว กำลังแสดงตัวอย่างเสียงโน้ต A4 (440 Hz)');
+      setReadout('440.0', 'A4', '+0', '-30', false);
+      resetGram();
+    } else {
+      gctx.fillStyle = colors.bg; gctx.fillRect(0, 0, gramC.width, gramC.height);
+      setStatus(m === 'mic' ? 'กำลังฟังจากไมโครโฟน' : m === 'file' ? 'กำลังเล่นไฟล์: ' + detail + ' (เล่นวน)' : 'กำลังเล่นเสียงทดสอบ ปรับความถี่ด้วยแถบเลื่อนด้านล่าง');
+    }
+  }
+  async function startMic() {
+    teardown();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setMode('idle'); setStatus('เบราว์เซอร์นี้ไม่รองรับการเข้าถึงไมโครโฟน ลองใช้ไฟล์เสียงหรือเสียงทดสอบแทน', true); return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      await ensureAC(); makeAnalyser();
+      srcNode = AC.createMediaStreamSource(stream); srcNode.connect(analyser);
+      setMode('mic');
+    } catch (e) {
+      teardown(); setMode('idle');
+      setStatus('เข้าถึงไมโครโฟนไม่ได้ (' + (e && e.name ? e.name : 'error') + ') ถ้าเปิดจากหน้าเว็บที่ฝังไว้ เบราว์เซอร์อาจบล็อกไมค์ ให้ใช้ไฟล์เสียงหรือเสียงทดสอบแทน หรือเปิดไฟล์ HTML นี้ตรง ๆ ในเบราว์เซอร์บนเครื่อง', true);
+    }
+  }
+  async function startFile(file) {
+    teardown();
+    try {
+      await ensureAC();
+      const buf = await AC.decodeAudioData(await file.arrayBuffer());
+      makeAnalyser();
+      const s = AC.createBufferSource();
+      s.buffer = buf; s.loop = true; s.connect(analyser); analyser.connect(AC.destination); s.start();
+      srcNode = s; setMode('file', file.name);
+    } catch (e) {
+      teardown(); setMode('idle'); setStatus('อ่านไฟล์เสียงนี้ไม่ได้ ลองไฟล์ MP3, WAV หรือ M4A', true);
+    }
+  }
+  const toneF = () => 50 * Math.pow(80, Number($('#t-freq').value) / 1000);
+  async function startTone() {
+    teardown();
+    await ensureAC(); makeAnalyser();
+    osc = AC.createOscillator(); osc.type = $('#t-wave').value; osc.frequency.value = toneF();
+    gain = AC.createGain(); gain.gain.value = 0.12;
+    osc.connect(gain); gain.connect(analyser); analyser.connect(AC.destination); osc.start();
+    setMode('tone');
+  }
+
+  // ---------- main loop ----------
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (tick++ % 30 === 0) readColors();
+    fit(specC);
+    if (fit(gramC)) resetGram();
+    if (analyser) {
+      const sRate = AC.sampleRate;
+      if (!frozen) {
+        analyser.getFloatFrequencyData(freqData);
+        analyser.getFloatTimeDomainData(timeData);
+        for (let i = 0; i < freqData.length; i++) if (!isFinite(freqData[i])) freqData[i] = -160;
+        pushGram(freqData, sRate);
+      }
+      let sum = 0;
+      for (let i = 0; i < timeData.length; i++) sum += timeData[i] * timeData[i];
+      const rmsDb = 20 * Math.log10(Math.sqrt(sum / timeData.length) + 1e-9);
+      const peak = findPeak(freqData, sRate);
+      if (!frozen) updateReadout(peak, rmsDb, now);
+      drawSpectrum(freqData, sRate, peak && rmsDb > -75 ? peak : null, false);
+    } else {
+      drawSpectrum(demo, DEMO_SR, { f: 440, db: -28 }, true);
+    }
+  }
+
+  // ---------- events ----------
+  $('#b-mic').addEventListener('click', startMic);
+  $('#b-file').addEventListener('click', () => $('#file').click());
+  $('#file').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) startFile(f); e.target.value = ''; });
+  $('#b-tone').addEventListener('click', startTone);
+  $('#b-stop').addEventListener('click', () => { teardown(); setMode('idle'); });
+  $('#b-freeze').addEventListener('click', (e) => {
+    frozen = !frozen;
+    e.currentTarget.setAttribute('aria-pressed', String(frozen));
+    e.currentTarget.textContent = frozen ? 'เล่นต่อ' : 'หยุดภาพนิ่ง';
+  });
+  $('#s-range').addEventListener('change', (e) => { state.fmax = Number(e.target.value); resetGram(); });
+  $('#s-fft').addEventListener('change', (e) => {
+    state.fft = Number(e.target.value);
+    if (analyser) { analyser.fftSize = state.fft; freqData = new Float32Array(analyser.frequencyBinCount); timeData = new Float32Array(analyser.fftSize); }
+  });
+  $('#s-smooth').addEventListener('input', (e) => {
+    state.smooth = Number(e.target.value);
+    $('#o-smooth').textContent = state.smooth.toFixed(2);
+    if (analyser) analyser.smoothingTimeConstant = state.smooth;
+  });
+  $('#t-freq').addEventListener('input', () => {
+    const f = toneF();
+    $('#o-tone').textContent = f.toFixed(1) + ' Hz';
+    if (osc) osc.frequency.setTargetAtTime(f, AC.currentTime, 0.01);
+  });
+  $('#t-wave').addEventListener('change', (e) => { if (osc) osc.type = e.target.value; });
+  specC.addEventListener('pointermove', (e) => {
+    const r = specC.getBoundingClientRect();
+    state.mouseX = (e.clientX - r.left) * (specC.width / r.width);
+  });
+  specC.addEventListener('pointerleave', () => { state.mouseX = null; });
+
+  readColors();
+  fit(specC); fit(gramC); resetGram();
+  requestAnimationFrame(frame);
+})();
+</script>
+
+</body></html>
